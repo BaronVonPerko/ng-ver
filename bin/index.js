@@ -4,15 +4,16 @@ import chalk from "chalk";
 import boxen from "boxen";
 import {table} from "table";
 import fs from 'fs';
+import {
+    angularCoreRange,
+    describeProjectSupport,
+    loadCalendar,
+    parseMajor,
+    supportStatus,
+    STATUS
+} from '../lib/support.js';
 
-const data = [
-    ['Version', 'Status', 'Released', 'Active Ends', 'LTS Ends'],
-    ['^18.0.0', chalk.green('Active'), '2024-05-22', '2024-11-15', '2025-11-15'],
-    ['^17.0.0', chalk.yellow('LTS'), '2023-11-08', '2024-05-08', '2025-05-15'],
-    ['^16.0.0', chalk.yellow('LTS'), '2023-05-03', '2023-11-08', '2024-11-08'],
-    ['^15.0.0', chalk.red('EOL'), '2022-11-18', '2023-05-03', '2024-05-18'],
-    ['^14.0.0', chalk.red('EOL'), '2022-06-02', '2022-11-18', '2023-11-18',]
-];
+const calendar = loadCalendar();
 
 const config = {
     columns: {
@@ -20,9 +21,32 @@ const config = {
     }
 }
 
+function colorStatus(status) {
+    if (status === STATUS.ACTIVE) {
+        return chalk.green(status);
+    }
+    if (status === STATUS.LTS) {
+        return chalk.yellow(status);
+    }
+    return chalk.red(status);
+}
+
+function tableRows(now = new Date()) {
+    return [
+        ['Version', 'Status', 'Released', 'Active Ends', 'LTS Ends'],
+        ...calendar.versions.map((version) => [
+            version.range,
+            colorStatus(supportStatus(version, now)),
+            version.released,
+            version.activeEnds,
+            version.ltsEnds
+        ])
+    ];
+}
+
 function printData() {
     console.log(
-        table(data, config)
+        table(tableRows(), config)
     );
 }
 
@@ -43,38 +67,69 @@ function printNotAngularProject() {
     console.log(chalk.bgRed('This is not an Angular project.'));
 }
 
+function printProjectStatus(major) {
+    const result = describeProjectSupport(calendar.versions, major);
+
+    if (result.status === STATUS.ACTIVE) {
+        console.log(
+            chalk.white('This project is using',
+                chalk.inverse(`Angular version ${major}`),
+                'which is currently',
+                'in ' + chalk.green('ACTIVE') + ' support.'
+            )
+        );
+        return;
+    }
+
+    if (result.status === STATUS.LTS) {
+        console.log(
+            chalk.white('This project is using',
+                chalk.inverse(`Angular version ${major}`),
+                'which is currently',
+                'in ' + chalk.yellow('LTS') + ' support.'
+            )
+        );
+        return;
+    }
+
+    if (result.status === STATUS.EOL) {
+        console.log(
+            chalk.white('This project is using',
+                chalk.inverse(`Angular version ${major}`),
+                'which is currently',
+                chalk.red('EOL') + '.'
+            )
+        );
+        return;
+    }
+
+    console.log(
+        chalk.white('This project is using',
+            chalk.inverse(`Angular version ${major}`),
+            'which is not in the bundled support calendar.'
+        )
+    );
+}
+
 printWelcomeBanner();
 
-const packageFile = fs.readFileSync('./package.json');
+let packageJson;
 
-if(!packageFile) {
+try {
+    packageJson = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
+} catch {
     printNoProject();
     printData();
-}
-if (packageFile) {
-    const packageJson = JSON.parse(packageFile);
-    if (!packageJson) {
-        printNoProject();
-        printData();
-    } else {
-        printData();
-
-        if (Object.keys(packageJson.dependencies).includes('@angular/core')) {
-            const majVersion = packageJson.dependencies['@angular/core'].split('.')[0].replace('^', '').replace('~', '');
-            console.log(
-                chalk.white('This project is using',
-                    chalk.inverse(`Angular version ${majVersion}`),
-                    'which is currently',
-                    majVersion === '18' ? 'in ' + chalk.green('ACTIVE') + ' support.' :
-                    majVersion === '17' || majVersion === '16' ? 'in ' + chalk.yellow('LTS') + ' support.' :
-                    chalk.red('EOL') + '.',
-            ));
-        } else {
-            printNotAngularProject();
-        }
-    }
+    process.exit(0);
 }
 
+printData();
 
+const coreRange = angularCoreRange(packageJson);
 
-
+if (!coreRange) {
+    printNotAngularProject();
+} else {
+    const majVersion = parseMajor(coreRange);
+    printProjectStatus(majVersion);
+}

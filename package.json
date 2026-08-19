@@ -1,10 +1,10 @@
 {
   "name": "ng-ver",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "CLI tool to determine Angular version EOL",
   "main": "./bin/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test"
   },
   "repository": {
     "type": "git",
